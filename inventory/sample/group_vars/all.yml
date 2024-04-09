@@ -47,6 +47,9 @@ k3s:
 
 # These arguments are supposed to be overridable per-node
 # (ansible can't merge dictionaries)
+k3s_node_ext_ip:
+k3s_node_ext_name:
+k3s_node_int_ip:
 k3s_node_force_reinit: false
 k3s_node_force_restart: false
 k3s_node_extra_args: >-

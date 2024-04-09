@@ -32,20 +32,33 @@ _k3s_agent_token: '{{ undef() }}'
 # TODO: IPv6
 #
 
-_k3s_int_iface: '{{ k3s.int_iface }}'
-
-# The IP on which the node is reachable in the cluster
-_k3s_int_node_ip: '{{ k3s.int_node_ip | default(ansible_facts[_k3s_int_iface]["ipv4"]["address"]) }}'
-_k3s_int_node_name: '{{ k3s.int_node_name | default(query("community.general.dig", _k3s_int_node_ip, qtype="PTR", real_empty=true)[0]) | default(inventory_hostname) }}'
+# Inter-node interface
+_k3s_int_iface: '{{ k3s.int_iface | default(_k3s_ext_iface) }}'
+# IP that can be used to reach the node from another node
+_k3s_int_node_ip: '{{
+    k3s_node_int_ip
+    | default(ansible_facts[_k3s_int_iface]["ipv4"]["address"])
+  }}'
 
 # TODO: defaulting these to the internal IP is semantically incorrect,
 #       but due to the way Ansible variables work it is more convenient.
 #       Find a way to do substitutions with potentially-undefined variables,
 #       then remove the defaults here and ad-hoc "if ext != int" in args below.
 
-# The IP on which the node is reachable from the outside world
-_k3s_ext_node_ip: '{{ k3s.ext_node_ip | default(_k3s_int_node_ip) }}'
-_k3s_ext_node_name: '{{ k3s.ext_node_name | default(query("community.general.dig", _k3s_ext_node_ip, qtype="PTR", real_empty=true)[0]) | default(_k3s_int_node_name) }}'
+# Ingress/egress interface
+_k3s_ext_iface: '{{ k3s.ext_iface | default(ansible_facts["default_ipv4"]["interface"]) }}'
+# IP that can be used to reach the node from outside
+# (default to the IP _we_ use to reach the node)
+_k3s_ext_node_ip: '{{
+    k3s_node_ext_ip
+    | default(query("community.general.dig", ansible_hostname, qtype="A", real_empty=True))
+    | default(ansible_facts[_k3s_ext_iface]["ipv4"]["address"])
+  }}'
+_k3s_ext_node_name: '{{
+    k3s_node_ext_name
+    | default(query("community.general.dig", _k3s_ext_node_ip, qtype="PTR", real_empty=true)[0])
+    | default(inventory_hostname)
+  }}'
 
 # The assigned virtual IP for the apiserver(s)
 _vip_apiserver_ip: '{{ vip.apiserver_ip | default(omit) }}'
