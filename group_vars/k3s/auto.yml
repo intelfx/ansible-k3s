@@ -1,4 +1,9 @@
 ---
+
+#
+# General node and controller configuration
+#
+
 _systemd_dir: /etc/systemd/system
 _systemd_transient_dir: /run/systemd/transient
 _k3s_conf_dir: /etc/rancher/k3s
@@ -9,10 +14,23 @@ _k3s_conf_destination: '{{ lookup("ansible.builtin.env", "PWD") }}/_out'
 
 _k3s_cfg_context_name: '{{ k3s.context_name }}'
 
+#
+# Properties
+#
+
+# Must be set by the user
 _k3s_init_token: '{{ k3s.token }}'
+
 # These two are set as facts as part of the k3s_server role
 _k3s_node_token: '{{ undef() }}'
 _k3s_agent_token: '{{ undef() }}'
+
+
+#
+# Networking
+# TODO: validate assumptions used throughout
+# TODO: IPv6
+#
 
 _k3s_int_iface: '{{ k3s.int_iface }}'
 
@@ -37,7 +55,12 @@ _vip_apiserver_name: '{{ vip.apiserver_name | default(query("community.general.d
 _k3s_apiserver_ip: '{{ _vip_apiserver_ip if k3s.extras else hostvars[groups["k3s_server"][0]]["_k3s_ext_node_ip"] }}'
 _k3s_apiserver_name: '{{ _vip_apiserver_name if k3s.extras else hostvars[groups["k3s_server"][0]]["_k3s_ext_node_name"] }}'
 
-# Disable the taint manually by setting: k3s_master_taint = false
+
+#
+# Internals
+#
+
+# Whether to prohibit workload scheduling on the master nodes
 _k3s_master_taint: '{{ k3s.master_taint | default(true if groups["k3s_agent"] | default([]) | length >= 1 else false) }}'
 
 # Set on the first master
@@ -47,9 +70,15 @@ _k3s_is_first: '{{ inventory_hostname == groups["k3s_server"][0] }}'
 _k3s_reinit: false
 _k3s_restart: false
 
-# set from outside
+# Set to force cluster reinitialization (--reset-cluster)
 _k3s_force_reinit: '{{ k3s_node_force_reinit | default(k3s.force_reinit) | default(false) }}'
+# Set to force k3s restart
 _k3s_force_restart: '{{ k3s_node_force_restart | default(k3s.force_restart) | default(false) }}'
+
+
+#
+# Args
+#
 
 # --node-external-ip is for situations where an externally reachable IP is NATed to the node, see
 # https://github.com/k3s-io/k3s/issues/6032#issuecomment-1230584717
@@ -90,6 +119,11 @@ _k3s_extra_args_server_init: |-
   {% endif %}
   --token {{ _k3s_init_token }}
   {% endif %}
+
+
+#
+# Configs
+#
 
 _k3s_extra_configs_all:
 _k3s_extra_configs_server:

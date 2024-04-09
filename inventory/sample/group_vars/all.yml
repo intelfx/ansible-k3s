@@ -28,6 +28,8 @@ k3s:
 
   # whether to forcibly run k3s-init.service
   force_reinit: false
+  # whether to forcibly restart k3s.service
+  force_restart: false
 
   # these arguments are recommended for servers as well as agents:
   # change these to your liking, the only required are: --disable servicelb, --tls-san {{ apiserver_endpoint }}
@@ -46,6 +48,7 @@ k3s:
 # These arguments are supposed to be overridable per-node
 # (ansible can't merge dictionaries)
 k3s_node_force_reinit: false
+k3s_node_force_restart: false
 k3s_node_extra_args: >-
 k3s_node_extra_args_init: >-
 k3s_node_extra_configs:
