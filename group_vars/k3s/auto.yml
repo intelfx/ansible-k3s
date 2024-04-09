@@ -56,17 +56,14 @@ _k3s_force_restart: '{{ k3s_node_force_restart | default(k3s.force_restart) | de
 # Also, node IPs should not be changed after the fact. If you need to change them, you should use
 # --cluster-reset to reset the cluster membership to just the current node with the current IP
 # https://github.com/k3s-io/k3s/discussions/6029#discussioncomment-3459740
-_k3s_args_all: |-
+_k3s_extra_args_all: |-
   --flannel-iface {{ _k3s_int_iface }}
   --node-ip {{ _k3s_int_node_ip }}
   {% if _k3s_ext_node_ip != _k3s_int_node_ip %}
   --node-external-ip {{ _k3s_ext_node_ip }}
   {% endif %}
-  {{ k3s.extra_args_all }}
 
-# change these to your liking, the only required are: --disable servicelb, --tls-san {{ apiserver_endpoint }}
-_k3s_args_server: |-
-  {{ _k3s_args_all }}
+_k3s_extra_args_server: |-
   {% if _k3s_master_taint %}
   --node-taint node-role.kubernetes.io/master=true:NoSchedule
   {% endif %}
@@ -77,19 +74,14 @@ _k3s_args_server: |-
   --disable servicelb
   --disable traefik
   {% endif %}
-  {{ k3s.extra_args_server }}
-  {{ k3s_node_extra_args }}
 
 # we are not passing the apiserver (V)IP here -- k3s load-balances agent->server connections internally
-_k3s_args_agent: |-
-  {{ _k3s_args_all }}
+_k3s_extra_args_agent: |-
   --server https://{{ hostvars[groups["k3s_server"][0]]._k3s_ext_node_ip | ansible.utils.ipwrap }}:6443
   --token {{ hostvars[groups["k3s_server"][0]].ansible_facts._k3s_agent_token }}
-  {{ k3s.extra_args_agent }}
-  {{ k3s_node_extra_args }}
 
 # TODO: use full (secure) token for 2nd and later masters
-_k3s_args_server_init: |-
+_k3s_extra_args_server_init: |-
   {% if groups["k3s_server"] | length > 1 %}
   {% if inventory_hostname == groups["k3s_server"][0] %}
   --cluster-init
@@ -98,12 +90,9 @@ _k3s_args_server_init: |-
   {% endif %}
   --token {{ _k3s_init_token }}
   {% endif %}
-  {{ k3s_node_extra_args_init }}
-  {{ _k3s_args_server }}
 
-_k3s_configs_all:
-
-_k3s_configs_server:
+_k3s_extra_configs_all:
+_k3s_extra_configs_server:
   monitoring.yaml: |-
     etcd-expose-metrics: true
     kube-controller-manager-arg:
@@ -112,5 +101,45 @@ _k3s_configs_server:
       - "metrics-bind-address=0.0.0.0"
     kube-scheduler-arg:
       - "bind-address=0.0.0.0"
+_k3s_extra_configs_agent:
 
-_k3s_configs_agent:
+#
+# Rollups
+#
+
+_k3s_args_agent: |-
+  {{ _k3s_extra_args_all }}
+  {{ k3s.extra_args_all | default("") }}
+  {{ _k3s_extra_args_agent }}
+  {{ k3s.extra_args_agent | default("") }}
+  {{ k3s_node_extra_args | default("") }}
+_k3s_args_server: |-
+  {{ _k3s_extra_args_all }}
+  {{ k3s.extra_args_all | default("") }}
+  {{ _k3s_extra_args_server }}
+  {{ k3s.extra_args_server | default("") }}
+  {{ k3s_node_extra_args | default("") }}
+_k3s_args_server_init: |-
+  {{ _k3s_extra_args_server_init }}
+  {{ k3s.extra_args_init | default("") }}
+  {{ k3s_node_extra_args_init | default("") }}
+  {{ _k3s_extra_args_all }}
+  {{ k3s.extra_args_all | default("") }}
+  {{ _k3s_extra_args_server }}
+  {{ k3s.extra_args_server | default("") }}
+  {{ k3s_node_extra_args | default("") }}
+
+_k3s_configs_server: '{{
+    _k3s_extra_configs_all
+    | combine(k3s.extra_configs_all | default({}))
+    | combine(_k3s_extra_configs_server | default({}))
+    | combine(k3s.extra_configs_server | default({}))
+    | combine(k3s_node_extra_configs | default({}))
+  }}'
+_k3s_configs_agent: '{{
+    _k3s_extra_configs_all
+    | combine(k3s.extra_configs_all | default({}))
+    | combine(_k3s_extra_configs_agent | default({}))
+    | combine(k3s.extra_configs_agent | default({}))
+    | combine(k3s_node_extra_configs | default({}))
+  }}'

@@ -39,11 +39,16 @@ k3s:
 
   extra_args_agent: >-
 
+  extra_configs_all:
+  extra_configs_server:
+  extra_configs_agent:
+
 # These arguments are supposed to be overridable per-node
 # (ansible can't merge dictionaries)
 k3s_node_force_reinit: false
 k3s_node_extra_args: >-
 k3s_node_extra_args_init: >-
+k3s_node_extra_configs:
 
 vip:
   # image tag for kube-vip
