@@ -1,10 +1,14 @@
 ---
 - name: Mark k3s for reinitialization
+  run_once: true
+  delegate_to: k3s_server
   set_fact:
     _k3s_reinit: true
   listen: k3s_reinit
 
 - name: Mark k3s for restart
+  run_once: true
+  delegate_to: k3s_server
   set_fact:
     _k3s_restart: true
   listen: k3s_restart

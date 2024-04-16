@@ -9,6 +9,13 @@
     _k3s_configs_dir: /etc/rancher/k3s/config.yaml.d
     _k3s_configs: '{{ _k3s_configs_server }}'
   block:
+    # - name: Print configs
+    #   debug:
+    #     msg: '{{ item.value | from_yaml }}'
+    #   loop: '{{ _k3s_configs | dict2items }}'
+    #   loop_control:
+    #     label: '{{ item.key }}'
+
     - name: Create configuration directory
       file:
         path: '{{ _k3s_configs_dir }}'
@@ -38,8 +45,9 @@
         label: '{{ item.key }}'
       notify: k3s_restart
 
-    - debug:
-        msg: '{{ _k3s_configs }}'
+    # - name: Print args
+    #   debug:
+    #     msg: '{{ _k3s_units_env.items() | list }}'
 
     - name: Install environment files
       copy:
@@ -59,9 +67,6 @@
         mode: '0600'
       loop: '{{ _k3s_units_env.keys() }}'
       notify: k3s_reinit
-
-    - debug:
-        msg: '{{ _k3s_units_env }}'
 
 - name: Install k3s manifests
   when: k3s.extras and inventory_hostname == groups["k3s_server"][0]
@@ -124,7 +129,7 @@
           # FIXME: non-first masters may fail briefly until 1st master is up, so run them with Type=exec
           '{{ "-pType=notify" if inventory_hostname == groups["k3s_server"][0] else "-pType=exec" }}',
           "-pEnvironmentFile={{ _systemd_dir }}/k3s-init.service.env",
-          "-pKillMode=process",
+          "-pKillMode=mixed",
           "-pDelegate=yes",
           "-pRestartSec=2",
           "-pRestart=on-failure",

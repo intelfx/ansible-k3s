@@ -2,11 +2,13 @@ k3s:
   children:
     k3s_server:
       hosts:
-        k3s-0.local:
+        k3s-a-1.ovh.i.intelfx.name:
+        k3s-a-2.ovh.i.intelfx.name:
+        k3s-a-3.ovh.i.intelfx.name:
     k3s_agent:
       hosts:
-        k3s-1.local:
-        k3s-2.local:
+        #k3s-a-4.ovh.i.intelfx.name:
+        #k3s-a-5.ovh.i.intelfx.name:
 
 # only required if proxmox_lxc.configure: true
 # must contain all proxmox instances that have a master or worker node

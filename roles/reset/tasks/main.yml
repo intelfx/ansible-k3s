@@ -22,12 +22,28 @@
         set -eo pipefail
         shopt -s nullglob
 
-        findmnt --list --noheading -o TARGET | \
-        { grep -E '^(/run/k3s/|/run/netns/cni-|/var/lib/kubelet/|/var/lib/rancher/|/var/lib/cni/)' || true; } \
+        findmnt --list --noheading -o TARGET \
+        | { grep -E '^(/run/k3s/|/run/netns/cni-|/var/lib/rancher/k3s/|/var/lib/kubelet/|/var/lib/cni/)' || true; } \
         | sort \
         | xargs -r -n1 umount -v
   register: _k3s_reset_unmount
   changed_when: _k3s_reset_unmount.stderr_lines | length > 0
+
+- name: Remount required filesystems
+  command:
+    argv:
+      - bash
+      - -c
+      - |-
+        exec >&2
+        set -eo pipefail
+        shopt -s nullglob
+
+        mount -av \
+        | grep -Ev 'ignored|already'
+        systemctl restart local-fs.target
+  register: _k3s_reset_remount
+  changed_when: _k3s_reset_remount.stderr_lines | length > 0
 
 - name: Cleanup state
   command:

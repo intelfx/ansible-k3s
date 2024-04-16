@@ -32,7 +32,12 @@ _k3s_agent_token: '{{ undef() }}'
 # TODO: IPv6
 #
 
-# Inter-node interface
+# Apparently, ansible_host cannot be accessed through hostvars if it is
+# not defined explicitly for a node. Work around it.
+# https://stackoverflow.com/a/65913239/857932
+_k3s_ansible_host: '{{ ansible_host | default(inventory_hostname) }}'
+
+# Inter-node (flannel) interface
 _k3s_int_iface: '{{ k3s.int_iface | default(_k3s_ext_iface) }}'
 # IP that can be used to reach the node from another node
 _k3s_int_node_ip: '{{
@@ -45,24 +50,35 @@ _k3s_int_node_ip: '{{
 #       Find a way to do substitutions with potentially-undefined variables,
 #       then remove the defaults here and ad-hoc "if ext != int" in args below.
 
-# Ingress/egress interface
+# Main (ingress/egress) interface
 _k3s_ext_iface: '{{ k3s.ext_iface | default(ansible_facts["default_ipv4"]["interface"]) }}'
-# IP that can be used to reach the node from outside
+# Node's "internal IP" == ???
+# (default to the IP of the main interface)
+_k3s_ext_int_node_ip: '{{
+    k3s_node_ext_int_ip
+    | default(ansible_facts[_k3s_ext_iface]["ipv4"]["address"])
+  }}'
+# Node's "external IP" == IP that can be used to reach the node from outside
 # (default to the IP _we_ use to reach the node)
 _k3s_ext_node_ip: '{{
     k3s_node_ext_ip
-    | default(query("community.general.dig", ansible_hostname, qtype="A", real_empty=True))
+    | default(query("community.general.dig", _k3s_ansible_host, qtype="A", real_empty=True, fail_on_error=false)[0])
     | default(ansible_facts[_k3s_ext_iface]["ipv4"]["address"])
   }}'
 _k3s_ext_node_name: '{{
     k3s_node_ext_name
-    | default(query("community.general.dig", _k3s_ext_node_ip, qtype="PTR", real_empty=true)[0])
+    | default(query("community.general.dig", _k3s_ext_node_ip, qtype="PTR", real_empty=true, fail_on_error=false, retry_servfail=true)[0])
     | default(inventory_hostname)
   }}'
 
 # The assigned virtual IP for the apiserver(s)
-_vip_apiserver_ip: '{{ vip.apiserver_ip | default(omit) }}'
-_vip_apiserver_name: '{{ vip.apiserver_name | default(query("community.general.dig", vip.apiserver_ip, qtype="PTR", real_empty=true)[0]) | default(omit) }}'
+_vip_apiserver_ip: '{{
+    vip.apiserver_ip
+  }}'
+_vip_apiserver_name: '{{
+    vip.apiserver_name
+    | default(query("community.general.dig", vip.apiserver_ip, qtype="PTR", real_empty=true, fail_on_error=false, retry_servfail=true)[0])
+  }}'
 
 # The external apiserver IP (either external IP of the first master, or the assigned VIP)
 _k3s_apiserver_ip: '{{ _vip_apiserver_ip if k3s.extras else hostvars[groups["k3s_server"][0]]["_k3s_ext_node_ip"] }}'
@@ -99,9 +115,11 @@ _k3s_force_restart: '{{ k3s_node_force_restart | default(k3s.force_restart) | de
 # --cluster-reset to reset the cluster membership to just the current node with the current IP
 # https://github.com/k3s-io/k3s/discussions/6029#discussioncomment-3459740
 _k3s_extra_args_all: |-
+  {% if _k3s_int_iface != _k3s_ext_iface %}
   --flannel-iface {{ _k3s_int_iface }}
-  --node-ip {{ _k3s_int_node_ip }}
-  {% if _k3s_ext_node_ip != _k3s_int_node_ip %}
+  {% endif %}
+  --node-ip {{ _k3s_ext_int_node_ip }}
+  {% if _k3s_ext_node_ip != _k3s_ext_int_node_ip %}
   --node-external-ip {{ _k3s_ext_node_ip }}
   {% endif %}
 
@@ -119,8 +137,8 @@ _k3s_extra_args_server: |-
 
 # we are not passing the apiserver (V)IP here -- k3s load-balances agent->server connections internally
 _k3s_extra_args_agent: |-
-  --server https://{{ hostvars[groups["k3s_server"][0]]._k3s_ext_node_ip | ansible.utils.ipwrap }}:6443
-  --token {{ hostvars[groups["k3s_server"][0]].ansible_facts._k3s_agent_token }}
+  --server https://{{ hostvars[groups["k3s_server"][0]]._k3s_int_node_ip | ansible.utils.ipwrap }}:6443
+  --token {{ hostvars[groups["k3s_server"][0]].ansible_facts["_k3s_agent_token"] }}
 
 # TODO: use full (secure) token for 2nd and later masters
 _k3s_extra_args_server_init: |-
@@ -128,7 +146,7 @@ _k3s_extra_args_server_init: |-
   {% if inventory_hostname == groups["k3s_server"][0] %}
   --cluster-init
   {% else %}
-  --server https://{{ hostvars[groups["k3s_server"][0]]._k3s_ext_node_ip | ansible.utils.ipwrap }}:6443
+  --server https://{{ hostvars[groups["k3s_server"][0]]._k3s_int_node_ip | ansible.utils.ipwrap }}:6443
   {% endif %}
   --token {{ _k3s_init_token }}
   {% endif %}
@@ -155,19 +173,19 @@ _k3s_extra_configs_agent:
 #
 
 _k3s_args_agent: |-
-  {{ _k3s_extra_args_all }}
+  {{ _k3s_extra_args_all | default("") }}
   {{ k3s.extra_args_all | default("") }}
   {{ _k3s_extra_args_agent }}
   {{ k3s.extra_args_agent | default("") }}
   {{ k3s_node_extra_args | default("") }}
 _k3s_args_server: |-
-  {{ _k3s_extra_args_all }}
+  {{ _k3s_extra_args_all | default("") }}
   {{ k3s.extra_args_all | default("") }}
   {{ _k3s_extra_args_server }}
   {{ k3s.extra_args_server | default("") }}
   {{ k3s_node_extra_args | default("") }}
 _k3s_args_server_init: |-
-  {{ _k3s_extra_args_server_init }}
+  {{ _k3s_extra_args_server_init | default("") }}
   {{ k3s.extra_args_init | default("") }}
   {{ k3s_node_extra_args_init | default("") }}
   {{ _k3s_extra_args_all }}
